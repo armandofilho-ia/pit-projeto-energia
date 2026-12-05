@@ -1,13 +1,20 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Depends, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from datetime import datetime, timedelta
+import os
+import secrets
 import sqlite3
 from pathlib import Path
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
+
+# Lida do ambiente, e não escrita aqui, porque o repositório é público: uma chave no código não protegeria nada
+CHAVE_DISPOSITIVO = os.environ.get("ENERGIA_CHAVE")
+if not CHAVE_DISPOSITIVO:
+    raise RuntimeError("Defina a variável ENERGIA_CHAVE antes de iniciar a API. Ex.: export ENERGIA_CHAVE=minha-chave")
 
 # Caminho fixo ao lado do main.py: assim o banco é o mesmo, seja qual for a pasta onde o uvicorn é iniciado
 CAMINHO_BANCO = Path(__file__).parent / "medicoes.db"
@@ -74,7 +81,15 @@ async def erro_de_validacao(request: Request, exc: RequestValidationError):
     erros = [{"loc": e["loc"], "msg": e["msg"]} for e in exc.errors()]
     return JSONResponse(status_code=422, content={"detail": erros})
 
-@app.post("/api/readings")
+def verificar_chave(x_chave_dispositivo: str | None = Header(default=None)):
+    # compare_digest leva o mesmo tempo com chave certa ou errada: a chave não vaza pelo tempo de resposta
+    if x_chave_dispositivo is None or not secrets.compare_digest(
+        x_chave_dispositivo.encode(), CHAVE_DISPOSITIVO.encode()
+    ):
+        raise HTTPException(status_code=401, detail="chave do dispositivo ausente ou inválida")
+
+# Só a gravação exige a chave; o GET do painel continua aberto para qualquer um ver
+@app.post("/api/readings", dependencies=[Depends(verificar_chave)])
 def receber_leitura(leitura: Leitura):
     conn = sqlite3.connect(CAMINHO_BANCO)
     cursor = conn.cursor()

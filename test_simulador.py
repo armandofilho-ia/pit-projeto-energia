@@ -26,3 +26,9 @@ def test_mantem_leitura_quando_api_esta_fora(monkeypatch):
         raise requests.exceptions.ConnectionError("API fora do ar")
     monkeypatch.setattr(simulador_esp32.requests, "post", sem_conexao)
     assert simulador_esp32.tentar_enviar({}) is False
+
+
+def test_para_quando_a_chave_e_recusada(monkeypatch):
+    monkeypatch.setattr(simulador_esp32.requests, "post", lambda *a, **k: RespostaFalsa(401))
+    with pytest.raises(SystemExit):
+        simulador_esp32.tentar_enviar({})

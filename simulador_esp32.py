@@ -1,3 +1,5 @@
+import os
+import sys
 import requests
 import time
 import random
@@ -5,6 +7,8 @@ from collections import deque
 from datetime import datetime
 
 url = "http://localhost:8000/api/readings"
+# A mesma chave definida para a API, lida do ambiente para não ficar no código
+CHAVE = os.environ.get("ENERGIA_CHAVE")
 # Mesmo intervalo do painel: com os dois em 2 s, a meta de 2 s do RNF002 é atingida
 INTERVALO_ENVIO_S = 2
 
@@ -16,7 +20,7 @@ fila_pendente = deque(maxlen=100)
 def tentar_enviar(dados):
     """Devolve True quando a leitura pode sair da fila: foi gravada ou foi recusada de vez."""
     try:
-        resposta = requests.post(url, json=dados, timeout=5)
+        resposta = requests.post(url, json=dados, headers={"X-Chave-Dispositivo": CHAVE}, timeout=5)
     except requests.exceptions.RequestException as e:
         print(f"Falha de comunicação com a API: {e}")
         return False
@@ -24,6 +28,9 @@ def tentar_enviar(dados):
     if resposta.status_code == 200:
         print(f"Enviado: {dados}")
         return True
+    if resposta.status_code == 401:
+        # Chave errada é erro de configuração, não da leitura: descartar apagaria todas as leituras em silêncio
+        sys.exit("Chave recusada pela API: confira se ENERGIA_CHAVE é a mesma nos dois terminais.")
     if 400 <= resposta.status_code < 500:
         # Recusada por ser inválida: reenviar daria o mesmo erro e travaria a fila inteira
         print(f"Leitura descartada (Status {resposta.status_code}): {resposta.text}")
@@ -34,6 +41,8 @@ def tentar_enviar(dados):
 
 
 def main():
+    if not CHAVE:
+        sys.exit("Defina a variável ENERGIA_CHAVE antes de iniciar o simulador. Ex.: export ENERGIA_CHAVE=minha-chave")
     energy_wh = 0.0
     ultimo_tempo = time.monotonic()
     print("Iniciando simulação da carga elétrica com envio protegido...")
