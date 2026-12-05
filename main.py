@@ -1,8 +1,8 @@
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
-from datetime import datetime
+from pydantic import BaseModel, Field, field_validator
+from datetime import datetime, timedelta
 import sqlite3
 from pathlib import Path
 from fastapi.middleware.cors import CORSMiddleware
@@ -40,6 +40,9 @@ def init_db():
 
 init_db()
 
+# Folga para pequenas diferenças entre o relógio do dispositivo e o do servidor
+TOLERANCIA_RELOGIO = timedelta(minutes=1)
+
 # Define o formato dos dados que o ESP32 vai enviar
 class Leitura(BaseModel):
     device_id: str
@@ -49,6 +52,21 @@ class Leitura(BaseModel):
     power_w: float = Field(ge=0, le=26 * 3.2, allow_inf_nan=False)
     # Energia acumulada nunca diminui, então nunca é negativa
     energy_wh: float = Field(ge=0, allow_inf_nan=False)
+    # Horário da coleta: leituras reenviadas pela fila guardam a hora em que foram medidas.
+    # Opcional para um dispositivo que ainda não envia o campo continuar funcionando.
+    timestamp: datetime | None = None
+
+    @field_validator("timestamp")
+    @classmethod
+    def recusa_horario_no_futuro(cls, valor):
+        if valor is None:
+            return valor
+        if valor.tzinfo is not None:
+            # Com fuso horário: converte para a hora local, a mesma usada no banco
+            valor = valor.astimezone().replace(tzinfo=None)
+        if valor > datetime.now() + TOLERANCIA_RELOGIO:
+            raise ValueError("horário no futuro: confira o relógio do dispositivo")
+        return valor
 
 @app.exception_handler(RequestValidationError)
 async def erro_de_validacao(request: Request, exc: RequestValidationError):
@@ -60,12 +78,13 @@ async def erro_de_validacao(request: Request, exc: RequestValidationError):
 def receber_leitura(leitura: Leitura):
     conn = sqlite3.connect(CAMINHO_BANCO)
     cursor = conn.cursor()
-    agora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    
+    # Formato ano-mês-dia no banco: a ordem alfabética do texto é a ordem do tempo
+    horario = (leitura.timestamp or datetime.now()).strftime("%Y-%m-%d %H:%M:%S")
+
     cursor.execute('''
         INSERT INTO leituras (device_id, timestamp, voltage_v, current_a, power_w, energy_wh)
         VALUES (?, ?, ?, ?, ?, ?)
-    ''', (leitura.device_id, agora, leitura.voltage_v, leitura.current_a, leitura.power_w, leitura.energy_wh))
+    ''', (leitura.device_id, horario, leitura.voltage_v, leitura.current_a, leitura.power_w, leitura.energy_wh))
     
     conn.commit()
     conn.close()
