@@ -27,7 +27,7 @@ const powerChart = new Chart(ctx, {
 const maxDataPoints = 15;
 const INTERVALO_ATUALIZACAO_MS = 2000;
 
-// 10 s = 3 envios perdidos seguidos (o simulador envia a cada 3 s); menos que isso faria o selo piscar à toa
+// 10 s = 5 envios perdidos seguidos (o simulador envia a cada 2 s); menos que isso faria o selo piscar à toa
 const LIMITE_SEM_DADOS_MS = 10000;
 let ultimoTimestamp = null;
 // Relógio do navegador, não o do servidor: os dois podem estar com horas diferentes
