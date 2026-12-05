@@ -147,3 +147,10 @@ def test_historico_filtra_por_periodo(cliente):
 @pytest.mark.parametrize("limite", [0, 5000])
 def test_historico_recusa_limite_fora_da_faixa(cliente, limite):
     assert cliente.get(f"/api/readings?limite={limite}").status_code == 422
+
+
+
+def test_api_entrega_o_painel(cliente):
+    resposta = cliente.get("/")
+    assert resposta.status_code == 200
+    assert "text/html" in resposta.headers["content-type"]

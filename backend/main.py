@@ -7,7 +7,7 @@ import os
 import secrets
 import sqlite3
 from pathlib import Path
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 app = FastAPI()
 
@@ -22,13 +22,8 @@ if not CHAVE_DISPOSITIVO:
 # Caminho fixo ao lado do main.py: assim o banco é o mesmo, seja qual for a pasta onde o uvicorn é iniciado
 CAMINHO_BANCO = Path(__file__).parent / "medicoes.db"
 
-# Permite que o painel web (HTML) acesse a API sem bloqueios do navegador
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# O painel vem da mesma API, então funciona em qualquer aparelho da rede pelo IP do computador
+PASTA_PAINEL = Path(__file__).parent.parent / "frontend"
 
 # Inicializa o banco de dados SQLite
 def init_db():
@@ -146,3 +141,7 @@ def consultar_historico(
     conn.close()
     # Devolve em ordem cronológica, que é a ordem em que o gráfico e a tabela leem
     return [dict(linha) for linha in reversed(linhas)]
+
+
+# Por último: montado em "/", ele pegaria qualquer caminho, então as rotas /api precisam vir antes
+app.mount("/", StaticFiles(directory=PASTA_PAINEL, html=True), name="painel")
