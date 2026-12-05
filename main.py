@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request, Depends, Header, HTTPException
+from fastapi import FastAPI, Request, Depends, Header, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
@@ -10,6 +10,9 @@ from pathlib import Path
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
+
+# Ano-mês-dia no banco: a ordem alfabética do texto é a ordem do tempo, o que permite ordenar e filtrar por período
+FORMATO_BANCO = "%Y-%m-%d %H:%M:%S"
 
 # Lida do ambiente, e não escrita aqui, porque o repositório é público: uma chave no código não protegeria nada
 CHAVE_DISPOSITIVO = os.environ.get("ENERGIA_CHAVE")
@@ -93,8 +96,7 @@ def verificar_chave(x_chave_dispositivo: str | None = Header(default=None)):
 def receber_leitura(leitura: Leitura):
     conn = sqlite3.connect(CAMINHO_BANCO)
     cursor = conn.cursor()
-    # Formato ano-mês-dia no banco: a ordem alfabética do texto é a ordem do tempo
-    horario = (leitura.timestamp or datetime.now()).strftime("%Y-%m-%d %H:%M:%S")
+    horario = (leitura.timestamp or datetime.now()).strftime(FORMATO_BANCO)
 
     cursor.execute('''
         INSERT INTO leituras (device_id, timestamp, voltage_v, current_a, power_w, energy_wh)
@@ -117,3 +119,30 @@ def obter_ultima_leitura():
     if row:
         return dict(row)
     return {"status": "vazio"}
+
+
+@app.get("/api/readings")
+def consultar_historico(
+    inicio: datetime | None = None,
+    fim: datetime | None = None,
+    # Teto para uma consulta não devolver milhares de linhas e travar o painel no celular
+    limite: int = Query(default=100, ge=1, le=1000),
+):
+    filtros, valores = [], []
+    if inicio:
+        filtros.append("timestamp >= ?")
+        valores.append(inicio.strftime(FORMATO_BANCO))
+    if fim:
+        filtros.append("timestamp <= ?")
+        valores.append(fim.strftime(FORMATO_BANCO))
+    where = (" WHERE " + " AND ".join(filtros)) if filtros else ""
+
+    conn = sqlite3.connect(CAMINHO_BANCO)
+    conn.row_factory = sqlite3.Row
+    # As mais recentes primeiro, para o LIMIT cortar as antigas
+    linhas = conn.execute(
+        f"SELECT * FROM leituras{where} ORDER BY timestamp DESC, id DESC LIMIT ?", (*valores, limite)
+    ).fetchall()
+    conn.close()
+    # Devolve em ordem cronológica, que é a ordem em que o gráfico e a tabela leem
+    return [dict(linha) for linha in reversed(linhas)]
