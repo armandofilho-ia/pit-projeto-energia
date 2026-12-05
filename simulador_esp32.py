@@ -1,31 +1,69 @@
 import requests
 import time
 import random
+from collections import deque
 
 url = "http://localhost:8000/api/readings"
-energy_wh = 0.0
+# Mesmo intervalo do painel: com os dois em 2 s, a meta de 2 s do RNF002 é atingida
+INTERVALO_ENVIO_S = 2
 
-print("Iniciando simulação da carga elétrica...")
+# Fila local para guardar leituras enquanto a API estiver fora do ar.
+# Cheia (100 leituras ≈ 3 min), o deque descarta a mais antiga para a memória não crescer sem limite.
+fila_pendente = deque(maxlen=100)
 
-while True:
-    voltage = 5.02
-    current = random.uniform(0.10, 0.50)
-    power = voltage * current
-    energy_wh += power * (3 / 3600.0)
 
-    payload = {
-        "device_id": "esp32_python",
-        "voltage_v": round(voltage, 2),
-        "current_a": round(current, 2),
-        "power_w": round(power, 4),
-        "energy_wh": round(energy_wh, 6)
-    }
-
+def tentar_enviar(dados):
+    """Devolve True quando a leitura pode sair da fila: foi gravada ou foi recusada de vez."""
     try:
-        resposta = requests.post(url, json=payload)
-        print(f"Enviado: {payload} | Status: {resposta.status_code}")
-    except Exception as e:
-        print(f"Erro de conexão: {e}")
+        resposta = requests.post(url, json=dados, timeout=5)
+    except requests.exceptions.RequestException as e:
+        print(f"Falha de comunicação com a API: {e}")
+        return False
 
-    time.sleep(3)
-    
+    if resposta.status_code == 200:
+        print(f"Enviado: {dados}")
+        return True
+    if 400 <= resposta.status_code < 500:
+        # Recusada por ser inválida: reenviar daria o mesmo erro e travaria a fila inteira
+        print(f"Leitura descartada (Status {resposta.status_code}): {resposta.text}")
+        return True
+    # 5xx: problema na API, a leitura em si pode estar certa, então fica para a próxima tentativa
+    print(f"API com erro (Status {resposta.status_code}), leitura mantida na fila")
+    return False
+
+
+def main():
+    energy_wh = 0.0
+    ultimo_tempo = time.monotonic()
+    print("Iniciando simulação da carga elétrica com envio protegido...")
+
+    while True:
+        agora = time.monotonic()
+        dt_segundos = agora - ultimo_tempo
+        ultimo_tempo = agora
+
+        voltage = 5.02
+        current = random.uniform(0.10, 0.50)
+        power = voltage * current
+        energy_wh += power * (dt_segundos / 3600.0)
+
+        fila_pendente.append({
+            "device_id": "esp32_python",
+            "voltage_v": round(voltage, 2),
+            "current_a": round(current, 4),
+            "power_w": round(power, 4),
+            "energy_wh": round(energy_wh, 6)
+        })
+
+        # Envia na ordem de coleta; para na primeira falha para não embaralhar a ordem
+        while fila_pendente and tentar_enviar(fila_pendente[0]):
+            fila_pendente.popleft()
+        if fila_pendente:
+            print(f"Envio adiado. Leituras guardadas na fila: {len(fila_pendente)}")
+
+        time.sleep(INTERVALO_ENVIO_S)
+
+
+# Permite importar o módulo nos testes sem iniciar o loop infinito
+if __name__ == "__main__":
+    main()
