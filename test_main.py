@@ -1,6 +1,7 @@
 # Instalação: pip install -r requirements.txt
 # Rodar: python -m pytest -v
 import json
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -70,3 +71,21 @@ def test_recusa_campo_faltando(cliente):
     leitura = {**LEITURA_VALIDA}
     del leitura["current_a"]
     assert cliente.post("/api/readings", json=leitura).status_code == 422
+
+
+def test_grava_horario_da_coleta(cliente):
+    leitura = {**LEITURA_VALIDA, "timestamp": "2026-12-05T10:00:00"}
+    assert cliente.post("/api/readings", json=leitura).status_code == 200
+    assert cliente.get("/api/readings/latest").json()["timestamp"] == "2026-12-05 10:00:00"
+
+
+def test_sem_horario_usa_o_de_chegada(cliente):
+    cliente.post("/api/readings", json=LEITURA_VALIDA)
+    gravado = datetime.strptime(cliente.get("/api/readings/latest").json()["timestamp"], "%Y-%m-%d %H:%M:%S")
+    assert abs(datetime.now() - gravado) < timedelta(seconds=5)
+
+
+def test_recusa_horario_no_futuro(cliente):
+    amanha = (datetime.now() + timedelta(days=1)).isoformat(timespec="seconds")
+    resposta = cliente.post("/api/readings", json={**LEITURA_VALIDA, "timestamp": amanha})
+    assert resposta.status_code == 422

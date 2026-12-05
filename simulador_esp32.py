@@ -2,6 +2,7 @@ import requests
 import time
 import random
 from collections import deque
+from datetime import datetime
 
 url = "http://localhost:8000/api/readings"
 # Mesmo intervalo do painel: com os dois em 2 s, a meta de 2 s do RNF002 é atingida
@@ -52,7 +53,9 @@ def main():
             "voltage_v": round(voltage, 2),
             "current_a": round(current, 4),
             "power_w": round(power, 4),
-            "energy_wh": round(energy_wh, 6)
+            "energy_wh": round(energy_wh, 6),
+            # Hora da coleta, não do envio: vale também para leituras que esperam na fila
+            "timestamp": datetime.now().isoformat(timespec="seconds")
         })
 
         # Envia na ordem de coleta; para na primeira falha para não embaralhar a ordem
