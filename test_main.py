@@ -111,3 +111,39 @@ def test_painel_le_sem_chave(cliente):
     cliente.post("/api/readings", json=LEITURA_VALIDA)
     sem_chave = TestClient(main.app)
     assert sem_chave.get("/api/readings/latest").json()["device_id"] == LEITURA_VALIDA["device_id"]
+
+
+
+def gravar_com_horario(cliente, horario):
+    cliente.post("/api/readings", json={**LEITURA_VALIDA, "timestamp": horario})
+
+
+def test_historico_vazio(cliente):
+    assert cliente.get("/api/readings").json() == []
+
+
+def test_historico_em_ordem_cronologica(cliente):
+    # Gravadas fora de ordem, como acontece quando a fila reenvia leituras antigas
+    for horario in ["2026-12-05T10:00:02", "2026-12-05T10:00:01", "2026-12-05T10:00:03"]:
+        gravar_com_horario(cliente, horario)
+    horarios = [l["timestamp"] for l in cliente.get("/api/readings").json()]
+    assert horarios == ["2026-12-05 10:00:01", "2026-12-05 10:00:02", "2026-12-05 10:00:03"]
+
+
+def test_historico_limite_fica_com_as_mais_recentes(cliente):
+    for segundo in range(1, 6):
+        gravar_com_horario(cliente, f"2026-12-05T10:00:0{segundo}")
+    horarios = [l["timestamp"] for l in cliente.get("/api/readings?limite=2").json()]
+    assert horarios == ["2026-12-05 10:00:04", "2026-12-05 10:00:05"]
+
+
+def test_historico_filtra_por_periodo(cliente):
+    for dia in ["03", "04", "05"]:
+        gravar_com_horario(cliente, f"2026-12-{dia}T12:00:00")
+    resposta = cliente.get("/api/readings?inicio=2026-12-04T00:00:00&fim=2026-12-04T23:59:59").json()
+    assert [l["timestamp"] for l in resposta] == ["2026-12-04 12:00:00"]
+
+
+@pytest.mark.parametrize("limite", [0, 5000])
+def test_historico_recusa_limite_fora_da_faixa(cliente, limite):
+    assert cliente.get(f"/api/readings?limite={limite}").status_code == 422
