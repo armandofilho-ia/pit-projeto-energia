@@ -25,12 +25,14 @@ const powerChart = new Chart(ctx, {
 });
 
 const maxDataPoints = 15;
+const INTERVALO_ATUALIZACAO_MS = 2000;
 
 // 10 s = 3 envios perdidos seguidos (o simulador envia a cada 3 s); menos que isso faria o selo piscar à toa
 const LIMITE_SEM_DADOS_MS = 10000;
 let ultimoTimestamp = null;
 // Relógio do navegador, não o do servidor: os dois podem estar com horas diferentes
 let momentoUltimaMudanca = null;
+let buscandoDados = false;
 
 function estaSemComunicacao(agora, momentoUltimaMudanca) {
     return momentoUltimaMudanca === null || agora - momentoUltimaMudanca > LIMITE_SEM_DADOS_MS;
@@ -43,13 +45,16 @@ function atualizarSelo() {
 }
 
 async function buscarDados() {
+    if (buscandoDados) return;
+    buscandoDados = true;
+
     try {
         const response = await fetch('http://localhost:8000/api/readings/latest');
         const data = await response.json();
 
         if (data.status !== "vazio") {
             document.getElementById('voltage').innerHTML = `${data.voltage_v.toFixed(2)} <span>V</span>`;
-            document.getElementById('current').innerHTML = `${data.current_a.toFixed(2)} <span>A</span>`;
+            document.getElementById('current').innerHTML = `${data.current_a.toFixed(4)} <span>A</span>`;
             document.getElementById('power').innerHTML = `${data.power_w.toFixed(4)} <span>W</span>`;
             document.getElementById('energy').innerHTML = `${data.energy_wh.toFixed(4)} <span>Wh</span>`;
 
@@ -79,10 +84,11 @@ async function buscarDados() {
     } catch (error) {
         console.error("Erro na comunicação:", error);
     } finally {
+        buscandoDados = false;
         // finally: roda também no return antecipado e no erro, quando o selo mais precisa mudar
         atualizarSelo();
     }
 }
 
-setInterval(buscarDados, 3000); 
+setInterval(buscarDados, INTERVALO_ATUALIZACAO_MS); 
 buscarDados();
