@@ -1,4 +1,4 @@
-# Instalação: pip install pytest httpx
+# Instalação: pip install -r requirements.txt
 # Rodar: python -m pytest -v
 import json
 
@@ -45,7 +45,13 @@ def test_latest_devolve_a_ultima(cliente):
     assert cliente.get("/api/readings/latest").json()["current_a"] == 0.45
 
 
-@pytest.mark.parametrize("campo, valor", [("current_a", -99), ("voltage_v", 1e9)])
+@pytest.mark.parametrize("campo, valor", [
+    ("current_a", -99),
+    ("voltage_v", 1e9),
+    ("power_w", -50),
+    ("power_w", 1e9),
+    ("energy_wh", -10),
+])
 def test_recusa_valor_fora_do_limite(cliente, campo, valor):
     resposta = cliente.post("/api/readings", json={**LEITURA_VALIDA, campo: valor})
     assert resposta.status_code == 422
