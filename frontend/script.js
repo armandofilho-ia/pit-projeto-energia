@@ -49,7 +49,7 @@ async function buscarDados() {
     buscandoDados = true;
 
     try {
-        const response = await fetch('http://localhost:8000/api/readings/latest');
+        const response = await fetch('/api/readings/latest');
         const data = await response.json();
 
         if (data.status !== "vazio") {
