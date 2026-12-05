@@ -1,10 +1,15 @@
 # Instalação: pip install -r requirements.txt
 # Rodar: python -m pytest -v
 import json
+import os
 from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+
+CHAVE_TESTE = "chave-de-teste"
+# Precisa vir antes do import: o main recusa iniciar sem a chave
+os.environ["ENERGIA_CHAVE"] = CHAVE_TESTE
 
 # shortcut: importar o main roda init_db() no banco real (cria um medicoes.db vazio, ignorado pelo Git); mover init_db para o startup se isso incomodar
 import main
@@ -23,7 +28,8 @@ def cliente(tmp_path, monkeypatch):
     # Banco temporário: os testes nunca tocam no medicoes.db de verdade
     monkeypatch.setattr(main, "CAMINHO_BANCO", tmp_path / "teste.db")
     main.init_db()
-    return TestClient(main.app)
+    # Todo envio dos testes leva a chave certa; os testes de chave sobrescrevem o cabeçalho
+    return TestClient(main.app, headers={"X-Chave-Dispositivo": CHAVE_TESTE})
 
 
 def test_grava_leitura_valida(cliente):
@@ -89,3 +95,19 @@ def test_recusa_horario_no_futuro(cliente):
     amanha = (datetime.now() + timedelta(days=1)).isoformat(timespec="seconds")
     resposta = cliente.post("/api/readings", json={**LEITURA_VALIDA, "timestamp": amanha})
     assert resposta.status_code == 422
+
+
+@pytest.mark.parametrize("cabecalhos", [
+    {"X-Chave-Dispositivo": ""},           # sem chave
+    {"X-Chave-Dispositivo": "chave-errada"},
+])
+def test_recusa_envio_sem_chave_valida(cliente, cabecalhos):
+    resposta = cliente.post("/api/readings", json=LEITURA_VALIDA, headers=cabecalhos)
+    assert resposta.status_code == 401
+    assert cliente.get("/api/readings/latest").json() == {"status": "vazio"}
+
+
+def test_painel_le_sem_chave(cliente):
+    cliente.post("/api/readings", json=LEITURA_VALIDA)
+    sem_chave = TestClient(main.app)
+    assert sem_chave.get("/api/readings/latest").json()["device_id"] == LEITURA_VALIDA["device_id"]
