@@ -45,8 +45,10 @@ class Leitura(BaseModel):
     device_id: str
     voltage_v: float = Field(ge=0, le=26, allow_inf_nan=False)
     current_a: float = Field(ge=0, le=3.2, allow_inf_nan=False)
-    power_w: float = Field(allow_inf_nan=False)
-    energy_wh: float = Field(allow_inf_nan=False)
+    # Máximo físico do sensor: tensão máxima × corrente máxima
+    power_w: float = Field(ge=0, le=26 * 3.2, allow_inf_nan=False)
+    # Energia acumulada nunca diminui, então nunca é negativa
+    energy_wh: float = Field(ge=0, allow_inf_nan=False)
 
 @app.exception_handler(RequestValidationError)
 async def erro_de_validacao(request: Request, exc: RequestValidationError):
