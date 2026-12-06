@@ -3,59 +3,168 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ENERGIA - Sistema Inteligente de Monitoramento e Análise do Consumo de Energia Elétrica</title>
-    <!-- Fontes e Ícones -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <title>ENERGIA - Monitoramento de Consumo de Energia</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Oxanium:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Biblioteca de Gráficos -->
+    <!-- Versão fixa: uma versão nova da biblioteca não pode quebrar o gráfico no dia da apresentação -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2"></script>
-
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-    <div class="header">
-        <h1><i class="fa-solid fa-bolt"></i> ENERGIA - Sistema Inteligente de Monitoramento e Análise do Consumo de Energia Elétrica</h1>
-        <div class="status-badge sem-comunicacao" id="status-badge">
-            <div class="status-dot"></div>
-            <span id="status-texto">Sem comunicação</span>
+    <header class="faixa">
+        <div class="barra">
+            <div class="marca">
+                <span class="marca-icone"><i class="fa-solid fa-bolt" aria-hidden="true"></i></span>
+                <span>ENERGIA</span>
+            </div>
+            <nav class="menu" aria-label="Telas do painel">
+                <a href="#inicio" data-tela="inicio"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i><span>Início</span></a>
+                <a href="#historico" data-tela="historico"><i class="fa-solid fa-chart-line" aria-hidden="true"></i><span>Histórico</span></a>
+                <a href="#ajustes" data-tela="ajustes"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Ajustes</span></a>
+            </nav>
+            <div class="selo sem-comunicacao" id="selo" role="status">
+                <span class="ponto" aria-hidden="true"></span>
+                <span id="selo-texto">Sem comunicação</span>
+            </div>
         </div>
-    </div>
 
-    <div class="dashboard-grid">
-        <div class="card">
-            <div class="card-header">
-                Tensão <i class="fa-solid fa-plug"></i>
+        <!-- Destaque da tela Início: o mostrador de potência e as outras três grandezas -->
+        <div class="painel-ao-vivo" id="painel-ao-vivo">
+            <div class="mostrador" id="mostrador">
+                <svg viewBox="0 0 240 140" aria-hidden="true">
+                    <path class="arco-fundo" d="M 20 125 A 100 100 0 0 1 220 125" pathLength="100"/>
+                    <path class="arco-valor" id="arco-valor" d="M 20 125 A 100 100 0 0 1 220 125" pathLength="100"/>
+                    <line class="marca-limite" id="marca-limite" x1="0" y1="0" x2="0" y2="0"/>
+                </svg>
+                <div class="leitura-principal">
+                    <span class="numero" id="potencia">--</span>
+                    <span class="unidade">W</span>
+                </div>
+                <p class="legenda-mostrador">Potência agora, na escala até <span id="escala-max">3</span> W</p>
             </div>
-            <div class="card-value" id="voltage">-- <span>V</span></div>
-        </div>
-        <div class="card">
-            <div class="card-header">
-                Corrente <i class="fa-solid fa-wave-square"></i>
-            </div>
-            <div class="card-value" id="current">-- <span>A</span></div>
-        </div>
-        <div class="card">
-            <div class="card-header">
-                Potência <i class="fa-solid fa-chart-line"></i>
-            </div>
-            <div class="card-value" id="power">-- <span>W</span></div>
-        </div>
-        <div class="card">
-            <div class="card-header">
-                Energia Acumulada <i class="fa-solid fa-battery-half"></i>
-            </div>
-            <div class="card-value" id="energy">-- <span>Wh</span></div>
-        </div>
-    </div>
 
-    <div class="chart-container">
-        <canvas id="powerChart" height="80"></canvas>
-    </div>
+            <div class="grandezas">
+                <div class="grandeza">
+                    <i class="fa-solid fa-plug" aria-hidden="true"></i>
+                    <span class="nome">Tensão</span>
+                    <span class="valor"><span id="tensao">--</span> <small>V</small></span>
+                </div>
+                <div class="grandeza">
+                    <i class="fa-solid fa-wave-square" aria-hidden="true"></i>
+                    <span class="nome">Corrente</span>
+                    <span class="valor"><span id="corrente">--</span> <small>A</small></span>
+                </div>
+                <div class="grandeza">
+                    <i class="fa-solid fa-battery-three-quarters" aria-hidden="true"></i>
+                    <span class="nome">Energia acumulada</span>
+                    <span class="valor"><span id="energia">--</span> <small>Wh</small></span>
+                </div>
+            </div>
+        </div>
+    </header>
 
-    <div class="footer">
-        Última atualização: <span id="time" style="font-weight: bold;">--</span> | Projeto Integrador I
-    </div>
+    <main>
+        <!-- TELA: INÍCIO -->
+        <section class="tela" id="tela-inicio">
+            <div class="alerta" id="alerta" role="alert" hidden>
+                <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                <span id="alerta-texto"></span>
+                <a href="#ajustes">Mudar limite</a>
+            </div>
+
+            <div class="cartao">
+                <div class="cartao-topo">
+                    <h2>Potência ao vivo</h2>
+                    <span class="legenda-linha" id="legenda-limite" hidden><i></i>Limite</span>
+                </div>
+                <div class="area-grafico"><canvas id="grafico-ao-vivo"></canvas></div>
+                <p class="rodape-cartao">Última leitura em <span id="ultima-leitura">--</span></p>
+            </div>
+        </section>
+
+        <!-- TELA: HISTÓRICO -->
+        <section class="tela" id="tela-historico" hidden>
+            <div class="cabecalho-tela">
+                <h1>Histórico</h1>
+                <div class="filtros" role="group" aria-label="Período">
+                    <button type="button" class="filtro ativo" data-periodo="hora">Última hora</button>
+                    <button type="button" class="filtro" data-periodo="hoje">Hoje</button>
+                    <button type="button" class="filtro" data-periodo="livre">Escolher período</button>
+                </div>
+            </div>
+
+            <form class="cartao periodo-livre" id="periodo-livre" novalidate hidden>
+                <label>De <input type="datetime-local" id="periodo-inicio" required></label>
+                <label>Até <input type="datetime-local" id="periodo-fim" required></label>
+                <button type="submit" class="botao-principal">Buscar</button>
+                <p class="erro" id="periodo-erro" hidden></p>
+            </form>
+
+            <div class="resumo">
+                <div class="resumo-item"><span>Potência média</span><strong><span id="resumo-media">--</span> W</strong></div>
+                <div class="resumo-item"><span>Pico</span><strong><span id="resumo-pico">--</span> W</strong></div>
+                <div class="resumo-item"><span>Energia no período</span><strong><span id="resumo-energia">--</span> Wh</strong></div>
+                <div class="resumo-item"><span>Leituras</span><strong id="resumo-total">--</strong></div>
+            </div>
+
+            <div class="cartao">
+                <div class="cartao-topo">
+                    <h2>Potência no período</h2>
+                    <span class="legenda-linha" id="legenda-limite-historico" hidden><i></i>Limite</span>
+                </div>
+                <div class="area-grafico"><canvas id="grafico-historico"></canvas></div>
+            </div>
+
+            <div class="cartao">
+                <div class="cartao-topo">
+                    <h2>Leituras</h2>
+                    <span class="nota" id="historico-nota"></span>
+                </div>
+                <div class="tabela-rolagem">
+                    <table>
+                        <thead>
+                            <tr><th>Data e hora</th><th>Tensão (V)</th><th>Corrente (A)</th><th>Potência (W)</th><th>Energia (Wh)</th></tr>
+                        </thead>
+                        <tbody id="historico-linhas"></tbody>
+                    </table>
+                    <p class="vazio" id="historico-vazio" hidden>Nenhuma leitura nesse período. Escolha outro período ou ligue o dispositivo.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- TELA: AJUSTES -->
+        <section class="tela" id="tela-ajustes" hidden>
+            <div class="cabecalho-tela"><h1>Ajustes</h1></div>
+
+            <form class="cartao" id="form-limite" novalidate>
+                <h2>Alerta de potência</h2>
+                <p class="ajuda">Quando a potência passar deste valor, o mostrador fica vermelho e aparece um aviso. O limite fica salvo neste aparelho.</p>
+                <label for="limite" class="rotulo-campo">Limite em watts</label>
+                <div class="linha-campo">
+                    <input type="range" id="limite-deslizante" min="0.1" max="5" step="0.1" value="2" aria-label="Limite em watts, deslizante">
+                    <input type="number" id="limite" min="0.01" max="83.2" step="0.01" placeholder="2,00">
+                </div>
+                <p class="erro" id="limite-erro" hidden></p>
+                <div class="acoes">
+                    <button type="submit" class="botao-principal">Salvar limite</button>
+                    <button type="button" id="desligar-alerta">Desligar alerta</button>
+                    <span class="ok" id="limite-ok" hidden></span>
+                </div>
+            </form>
+
+            <div class="cartao">
+                <h2>Comunicação com o dispositivo</h2>
+                <dl class="info">
+                    <dt>Dispositivo</dt><dd id="info-dispositivo">--</dd>
+                    <dt>Última leitura recebida</dt><dd id="info-ultima">--</dd>
+                    <dt>Atualização do painel</dt><dd>a cada 2 segundos</dd>
+                    <dt>Aviso de falha</dt><dd>depois de 10 segundos sem leitura nova</dd>
+                </dl>
+            </div>
+        </section>
+    </main>
 
     <script src="script.js"></script>
 </body>
