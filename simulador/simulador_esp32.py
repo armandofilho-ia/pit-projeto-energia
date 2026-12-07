@@ -16,6 +16,36 @@ INTERVALO_ENVIO_S = 2
 # Cheia (100 leituras ≈ 3 min), o deque descarta a mais antiga para a memória não crescer sem limite.
 fila_pendente = deque(maxlen=100)
 
+# Níveis de corrente da carga (A): uma carga real alterna entre eles, como quando partes do circuito ligam e desligam
+MODOS_DE_CARGA = {"ociosa": 0.12, "normal": 0.25, "alta": 0.40}
+CHANCE_TROCAR_MODO = 0.03  # com envio a cada 2 s, dá em média uma troca por minuto
+CHANCE_PICO = 0.025  # em média um pico a cada 80 s
+
+
+def novo_estado_da_carga():
+    normal = MODOS_DE_CARGA["normal"]
+    return {"alvo": normal, "base": normal, "pico": 0.0}
+
+
+def medir(estado):
+    """Gera a próxima leitura (tensão, corrente, potência) e atualiza o estado da carga."""
+    if random.random() < CHANCE_TROCAR_MODO:
+        estado["alvo"] = random.choice(list(MODOS_DE_CARGA.values()))
+    # Anda 15% até o novo nível por leitura: um equipamento real leva alguns segundos para estabilizar
+    estado["base"] += 0.15 * (estado["alvo"] - estado["base"]) + random.gauss(0, 0.006)
+    if random.random() < CHANCE_PICO:
+        # Corrente de partida (um motor ligando, por exemplo): começa alta e cai pela metade a cada leitura
+        estado["pico"] = random.uniform(0.30, 0.55)
+
+    corrente = max(0.0, estado["base"] + estado["pico"] + random.gauss(0, 0.003))
+    estado["pico"] *= 0.5
+    # A fonte e os fios têm resistência: quanto mais corrente, menor a tensão que chega à carga
+    tensao = 5.05 - 0.15 * corrente + random.gauss(0, 0.004)
+
+    tensao, corrente = round(tensao, 2), round(corrente, 4)
+    # Calculada com os valores já arredondados: V × I mostrado no painel bate com a potência (achado nº 2)
+    return tensao, corrente, round(tensao * corrente, 4)
+
 
 def tentar_enviar(dados):
     """Devolve True quando a leitura pode sair da fila: foi gravada ou foi recusada de vez."""
@@ -44,6 +74,7 @@ def main():
     if not CHAVE:
         sys.exit("Defina a variável ENERGIA_CHAVE antes de iniciar o simulador. Ex.: export ENERGIA_CHAVE=minha-chave")
     energy_wh = 0.0
+    estado_da_carga = novo_estado_da_carga()
     ultimo_tempo = time.monotonic()
     print("Iniciando simulação da carga elétrica com envio protegido...")
 
@@ -52,16 +83,14 @@ def main():
         dt_segundos = agora - ultimo_tempo
         ultimo_tempo = agora
 
-        voltage = 5.02
-        current = random.uniform(0.10, 0.50)
-        power = voltage * current
-        energy_wh += power * (dt_segundos / 3600.0)
+        tensao, corrente, potencia = medir(estado_da_carga)
+        energy_wh += potencia * (dt_segundos / 3600.0)
 
         fila_pendente.append({
             "device_id": "esp32_python",
-            "voltage_v": round(voltage, 2),
-            "current_a": round(current, 4),
-            "power_w": round(power, 4),
+            "voltage_v": tensao,
+            "current_a": corrente,
+            "power_w": potencia,
             "energy_wh": round(energy_wh, 6),
             # Hora da coleta, não do envio: vale também para leituras que esperam na fila
             "timestamp": datetime.now().isoformat(timespec="seconds")
